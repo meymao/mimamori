@@ -24,6 +24,7 @@ https://meymao.github.io/mimamori/
 
 - 鍵は最初の端末で自動的に作られ、登録した端末どうしだけがつながります
 - 鍵そのものは通信に流しません。毎回ちがう問いに鍵で答える方法で、端末どうしが確かめ合います
+- 許可した端末は、端末ごとの鍵の組で見分けます。番号を知られただけでは、許可済みの端末になりすませません
 - 映像と音は、家のネットワークの中の住所どうしでしか通りません。ふつうは家の外からつながりませんが、
   VPN などで外から家のネットワークに入れる設定にしている場合は、外からもつながります
 - 初めてつなぐ端末は、こども部屋の端末で「許可する」を押すまで映像を見られません
@@ -34,6 +35,8 @@ https://meymao.github.io/mimamori/
 
 - 端末どうしを引き合わせるために、外部のサービス（PeerJS の公開サーバー）を使っています。
   そこには端末の IP アドレスと、つないだ時刻が伝わります。映像と音は通りません
+- こども部屋の端末の呼び出し番号（鍵から一方向に作った固定の値）も、同じサービスに伝わります。
+  この番号から鍵を逆算することは、現実的にはできません
 - 「声で操作」をオンにしている間は、大人の端末のマイクの音が、ブラウザの提供元（Apple や Google など）の
   音声認識に送られます。オフにしていれば送られません
 
@@ -51,7 +54,7 @@ https://meymao.github.io/mimamori/
 
 ## 使っているソフトウェア
 
-`index.html` には PeerJS と qrcode-generator を埋め込んでいます。
+`index.html` には PeerJS（webrtc-adapter などの部品を含みます）と qrcode-generator を埋め込んでいます。
 ライセンスは `THIRD-PARTY-LICENSES.txt` にあります。
 端末どうしを引き合わせる処理には、PeerJS の公開サーバーを使っています。
 
@@ -87,6 +90,7 @@ The screens and the voice commands are in Japanese only.
 
 - A key is generated on the first device, and only devices registered with that key can connect
 - The key itself is never sent. The devices verify each other by answering a fresh challenge with the key each time
+- Approved devices are told apart by a per-device key pair. Knowing a device's number is not enough to pose as it
 - Video and sound travel only between addresses inside the home network. Normally this means it cannot be reached
   from outside, but if you have set up a VPN into your home network, it can be reached through that
 - A device connecting for the first time cannot see anything until someone taps "Allow" on the kids' room device
@@ -97,6 +101,8 @@ The screens and the voice commands are in Japanese only.
 
 - A third-party service (the public PeerJS server) is used to introduce the devices to each other.
   It sees the devices' IP addresses and the times they connect. Video and sound do not pass through it
+- The call number of the kids' room device (a fixed value derived one-way from the key) is also sent to that service.
+  Working the key back out of it is not practical
 - While voice control is turned on, the microphone sound of the parent's device is sent to the browser vendor's
   speech recognition (Apple, Google and others). Nothing is sent while it is off
 
@@ -113,5 +119,5 @@ It has not been reviewed by a security professional.
 
 ### Software used
 
-`index.html` embeds PeerJS and qrcode-generator. Their licenses are in `THIRD-PARTY-LICENSES.txt`.
+`index.html` embeds PeerJS (which itself includes webrtc-adapter and a few other libraries) and qrcode-generator. Their licenses are in `THIRD-PARTY-LICENSES.txt`.
 The public PeerJS server is used to introduce the devices to each other.

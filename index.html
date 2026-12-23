@@ -124,6 +124,8 @@
     border:1px solid var(--line); background:#000; }
   #camera .tools { display:flex; gap:10px; padding:10px; justify-content:center; opacity:.7; }
   #camera .tools button { font-size:14px; padding:10px 16px; border-radius:999px; }
+  #cCount { position:absolute; left:10px; top:10px; display:none; z-index:3; font-size:12px; color:#9fb3a8;
+    background:rgba(0,0,0,.55); padding:5px 10px; border-radius:999px; }
   #voiceBadge { position:absolute; left:50%; top:16px; transform:translateX(-50%); display:none;
     background:var(--on); color:#fff; padding:8px 16px; border-radius:999px; font-size:15px; }
   #tapPlay { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:none; z-index:4; font-size:18px; padding:20px 26px; }
@@ -313,7 +315,7 @@
     <button id="btnTalk"><b>🎙️</b>声を届ける</button>
   </div>
   <div class="sub"><button class="closeBtn" data-back>✕ 閉じる</button><button id="btnStopCam">■ カメラを止める</button><button id="btnVoice">🎤 声で操作：オフ</button></div>
-  <div class="help" id="voiceHelp">言える言葉：「映像つなげて」＝映像と声を届ける ／「音声のみ」「通話」＝声だけ届ける ／「通話終了」＝届けるのをやめる ／「ミュート」「音を出して」＝部屋の音を消す・出す</div>
+  <div class="help" id="voiceHelp">言える言葉：「映像つなげて」＝映像と声を届ける ／「音声のみ」「通話して」＝声だけ届ける ／「通話終了」「映像を切って」＝届けるのをやめる ／「ミュート」「音を出して」＝部屋の音を消す・出す</div>
 </div>
 
 <!-- カメラ側 -->
@@ -321,6 +323,7 @@
   <div class="stage">
     <video id="parentView" playsinline autoplay></video>
     <div id="idle"><div class="dot"></div><div id="cStatus">準備中…</div><div id="cNote"></div><div id="cVer"></div></div>
+    <div id="cCount"></div>
     <div id="voiceBadge">🎙️ おうちの人が話しています</div>
     <button id="tapPlay">▶︎ タップして映像と音を出す</button>
     <video id="camPreview" playsinline autoplay muted></video>
@@ -2662,7 +2665,8 @@ var qrcode = function() {
   const PEER_OPTS = Object.assign({}, window.__PEER_OPTS || {}, { config: { iceServers: [] } });
 
   /* ---------- 相手の確認 ----------
-     鍵そのものや、鍵から作った固定の値は送らない。毎回ちがう問い（乱数）に、鍵で作った答えを返して確かめ合う。
+     鍵そのものは送らない。毎回ちがう問い（乱数）に、鍵で作った答えを返して確かめ合う。
+     （こども部屋の端末の呼び出し番号だけは、鍵から一方向に作った固定の値で、引き合わせ役のサーバーに伝わる。そこから鍵は逆算できない）
      答えには通信の「指紋」（暗号化に使う証明書の指紋）も混ぜるので、途中で誰かが割り込むと答えが合わなくなる。
      映像・音声の通り道は、確認が済んだ相手が知らせてきた指紋のものだけを受け入れる。 */
   let authKey = null;
@@ -2677,11 +2681,17 @@ var qrcode = function() {
     if (typeof proof !== 'string' || !/^[0-9a-f]{64}$/.test(proof)) return false;
     return crypto.subtle.verify('HMAC', authKey, unhex(proof), bytesOf(parts));
   }
-  function fpOf(sdp) { const m = /a=fingerprint:(\S+) (\S+)/i.exec(sdp || ''); return m ? (m[1] + ' ' + m[2]).toUpperCase() : ''; }
+  // 通信の指紋を全部とり出す（1つの接続に複数書かれることがあり、1つでも未確認なら通さない）
+  function fpsOf(sdp) {
+    const out = new Set(), re = /^a=fingerprint:(\S+) (\S+)/gim;
+    let m; while ((m = re.exec(sdp || ''))) out.add((m[1] + ' ' + m[2]).toUpperCase());
+    return [...out].sort();
+  }
+  async function deviceIdOf(pub) { return hex(await crypto.subtle.digest('SHA-256', unhex(pub))).slice(0, 32); }
   function hasMedia(sdp) { return /^m=(audio|video)/m.test(sdp || ''); }
   function connFps(conn) {
     const pc = conn && conn.peerConnection;
-    return { mine: fpOf(pc && pc.localDescription && pc.localDescription.sdp), theirs: fpOf(pc && pc.remoteDescription && pc.remoteDescription.sdp) };
+    return { mine: fpsOf(pc && pc.localDescription && pc.localDescription.sdp).join(','), theirs: fpsOf(pc && pc.remoteDescription && pc.remoteDescription.sdp).join(',') };
   }
 
   /* ---------- 家のWi-Fi内だけに限定する ----------
@@ -2723,7 +2733,7 @@ var qrcode = function() {
       setLocalDescription(...args) {
         return super.setLocalDescription(...args).then(r => {
           const sdp = this.localDescription && this.localDescription.sdp;
-          if (hasMedia(sdp)) announce(fpOf(sdp));
+          if (hasMedia(sdp)) fpsOf(sdp).forEach(fp => announce(fp));
           return r;
         });
       }
@@ -2731,9 +2741,10 @@ var qrcode = function() {
         const run = async () => {
           if (d && hasMedia(d.sdp)) {
             // 映像・音声の通り道は、確認済みの相手が知らせてきた指紋のものだけ。知らせが届くまで少し待つ
-            const fp = fpOf(d.sdp);
-            for (let i = 0; i < 60 && !TRUSTED.has(fp); i++) await new Promise(r => setTimeout(r, 100));
-            if (!fp || !TRUSTED.has(fp)) throw new Error('確認できない相手からの映像・音声です');
+            const fps = fpsOf(d.sdp);
+            const allKnown = () => fps.length > 0 && fps.every(fp => TRUSTED.has(fp));
+            for (let i = 0; i < 60 && !allKnown(); i++) await new Promise(r => setTimeout(r, 100));
+            if (!allKnown()) throw new Error('確認できない相手からの映像・声です');
           }
           return super.setRemoteDescription(stripSdp(d), ...rest);
         };
@@ -2746,7 +2757,7 @@ var qrcode = function() {
   })();
   window.mimamoriIsLan = isLan;
 
-  const VERSION = '12/23-13';   // 画面に出す版の名前。直すたびに変える
+  const VERSION = '12/23-14';   // 画面に出す版の名前。直すたびに変える
   // 通り道の候補の記録（つながらない時の手がかり）。住所は頭の部分だけ残して伏せる
   const NET = { mine: [], theirs: [], dropped: [], lna: '確認中' };
   // Chromeなどが持つ「このサイトが家の中の端末につないでよいか」の許可。状態だけ調べる
@@ -2941,10 +2952,17 @@ var qrcode = function() {
       });
       watchIce(call, () => { if (V.watchCall === call) viewerRetry('映像が切れました。つなぎ直します…'); });
     });
-    peer.on('disconnected', () => { try { peer.reconnect(); } catch {} });
+    const mine = peer;
+    const rejoin = wait => setTimeout(() => { try { if (peer === mine && !mine.destroyed && mine.disconnected) mine.reconnect(); } catch {} }, wait);
+    peer.on('disconnected', () => rejoin(1500));
     peer.on('error', e => {
-      if (e.type === 'peer-unavailable') viewerRetry(V.stopped ? STOPPED_TEXT : 'こども部屋の端末が見つかりません。「カメラになる」で開始しているか確かめてください', 5000);
-      else viewerRetry('接続エラー。つなぎ直します…', 5000, true);
+      if (peer !== mine) return;
+      if (e.type === 'peer-unavailable') { viewerRetry(V.stopped ? STOPPED_TEXT : 'こども部屋の端末が見つかりません。「カメラになる」で開始しているか確かめてください', 5000); return; }
+      if (mine.destroyed) { viewerRetry('接続エラー。つなぎ直します…', 5000, true); return; }
+      // 引き合わせ役のサーバーとの接続が切れただけ。映像は端末どうしで直接つながっているので、切らずに裏でつなぎ直す
+      if (mine.disconnected) rejoin(3000);
+      const live = V.watchCall && $('remote').srcObject && V.conn && V.conn.open;
+      if (!live) viewerRetry('接続エラー。つなぎ直します…', 5000);
     });
   }
   function connectToCamera() {
@@ -2992,8 +3010,10 @@ var qrcode = function() {
           return;
         }
         V.authed = true;
-        const device = deviceId(), label = deviceLabel().slice(0, 24);
-        conn.send({ type: 'auth', device, label, proof: await proofOf(['viewer', d.nonce, myNonce, f.mine, f.theirs, device, label]) });
+        const dk = await deviceKeys(), label = deviceLabel().slice(0, 24);
+        const sig = hex(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, dk.priv, bytesOf(['device', d.nonce, myNonce, f.mine, f.theirs, label])));
+        if (V.conn !== conn) return;
+        conn.send({ type: 'auth', pub: dk.pub, label, sig, proof: await proofOf(['viewer', d.nonce, myNonce, f.mine, f.theirs, dk.pub, label]) });
         return;
       }
       if (!V.authed) return;
@@ -3034,13 +3054,24 @@ var qrcode = function() {
     V.conn.send({ type: 'stop' });
   };
   // この端末を見分けるための番号（鍵とは別。こども部屋の端末が「許可した端末」を覚えるのに使う）
-  function deviceId() {
-    let id = store.get('mimamori-device');
-    if (!id || !KEY_RE.test(id)) {
-      id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-      store.set('mimamori-device', id);
+  // 端末ごとの鍵の組。秘密の側はこの端末から出さず、公開の側だけを相手に渡して、署名で本人だと示す
+  let devKeys = null;
+  async function deviceKeys() {
+    if (devKeys) return devKeys;
+    const alg = { name: 'ECDSA', namedCurve: 'P-256' };
+    let saved = null;
+    try { saved = JSON.parse(store.get('mimamori-devkey') || 'null'); } catch {}
+    if (saved && saved.priv && /^04[0-9a-f]{128}$/.test(saved.pub || '')) {
+      try { devKeys = { priv: await crypto.subtle.importKey('jwk', saved.priv, alg, false, ['sign']), pub: saved.pub }; } catch { devKeys = null; }
     }
-    return id;
+    if (!devKeys) {
+      const kp = await crypto.subtle.generateKey(alg, true, ['sign', 'verify']);
+      const pub = hex(await crypto.subtle.exportKey('raw', kp.publicKey));
+      store.set('mimamori-devkey', JSON.stringify({ priv: await crypto.subtle.exportKey('jwk', kp.privateKey), pub }));
+      store.del('mimamori-device');
+      devKeys = { priv: kp.privateKey, pub };
+    }
+    return devKeys;
   }
   function deviceLabel() {
     const u = navigator.userAgent;
@@ -3064,21 +3095,23 @@ var qrcode = function() {
   }
 
   // こちらの映像・声を届ける（オンにした時だけカメラ/マイクを使う）
+  let talkGen = 0;
   async function updateTalk() {
+    const gen = ++talkGen;                       // 何回目の切り替えか。待っている間に次の切り替えが来たら、古い方は捨てる
     if (V.talkCall) { try { V.talkCall.close(); } catch {} V.talkCall = null; }
     if (!V.wantVideo && !V.wantAudio && V.conn && V.conn.open) V.conn.send({ type: 'talk-end' });
     stopStream(V.local); V.local = null;
     $('selfView').style.display = 'none';
     if (V.wantVideo || V.wantAudio) {
-      try {
-        V.local = await navigator.mediaDevices.getUserMedia({
-          video: V.wantVideo ? { facingMode: 'user' } : false, audio: V.wantAudio });
-      } catch (err) {
-        V.wantVideo = V.wantAudio = false;
-        vStatus(mediaProblem(err), 'bad');
-      }
-      if (V.local) {
-        if (V.wantVideo) { $('selfView').srcObject = V.local; $('selfView').style.display = 'block'; }
+      const wantVideo = V.wantVideo, wantAudio = V.wantAudio;
+      let s = null, problem = null;
+      try { s = await navigator.mediaDevices.getUserMedia({ video: wantVideo ? { facingMode: 'user' } : false, audio: wantAudio }); }
+      catch (err) { problem = err; }
+      if (gen !== talkGen) { stopStream(s); return; }   // 待っている間に切り替えられた。カメラとマイクを止めて、何も送らない
+      if (problem) { V.wantVideo = V.wantAudio = false; vStatus(mediaProblem(problem), 'bad'); }
+      else {
+        V.local = s;
+        if (wantVideo) { $('selfView').srcObject = s; $('selfView').style.display = 'block'; }
         requestTalk();
       }
     }
@@ -3120,12 +3153,23 @@ var qrcode = function() {
   };
   function parseCommand(text) {
     const t = text.replace(/[\s、。,.!?！？]/g, '');
-    const has = (...w) => w.some(x => t.includes(x));
-    if (has('通話終了', '通話を切', '通話切', '切断', '終了', 'オフにして')) return 'off';
-    if (has('ミュート', '音を消', '音消して', '静かにして')) return 'mute';
-    if (has('音を出', '音出して', '音をつけ', '音つけて')) return 'unmute';
-    if (has('映像', '影像', 'えいぞう', 'ビデオ')) return 'video';
-    if (has('音声', 'おんせい', '通話', 'つうわ')) return 'voice';
+    const video = /映像|影像|えいぞう|ビデオ/.test(t);
+    const voice = /音声|おんせい|通話|つうわ/.test(t);
+    const stop  = /切っ|切る|切断|止め|とめ|やめ|終了|終わ|おわ|オフ|ストップ|停止|消し|消す/.test(t);
+    const start = /つなげ|つない|つなぐ|繋|見せ|みせ|オン|開始|始め|はじめ|届け|送っ/.test(t);
+    // 部屋の音（聞く側）
+    if (/ミュート解除|ミュートを解除/.test(t)) return 'unmute';
+    if (/ミュート|音を?消|静かにして/.test(t)) return 'mute';
+    if (/音を?(出|つけ)/.test(t)) return 'unmute';
+    // やめる：「映像を切って」「音声を止めて」「通話終了」など。やめる言葉があれば、始める方には決してしない
+    if ((video || voice) && stop) return 'off';
+    if (/^(終了|切断|オフにして|ストップ)$/.test(t)) return 'off';
+    if (stop) return null;
+    // 始める：「映像つなげて」「音声のみ」「通話して」など。「映像」「音声」が会話に出ただけでは動かさない
+    if (video && start) return 'video';
+    if (/(音声|おんせい)(のみ|だけ)/.test(t)) return 'voice';
+    if (voice && start) return 'voice';
+    if (/^(音声)?(通話|つうわ)(して|する|したい|お願い|おねがい)?$/.test(t)) return 'voice';
     return null;
   }
   let audioCtx = null;
@@ -3168,7 +3212,7 @@ var qrcode = function() {
       }
     };
     // 聞き取りはしばらくすると自動で止まるので、オンの間は立ち上げ直す
-    rec.onend = () => { if (VC.on && VC.rec === rec) setTimeout(() => { try { rec.start(); } catch {} }, 400); };
+    rec.onend = () => { setTimeout(() => { if (VC.on && VC.rec === rec) { try { rec.start(); } catch {} } }, 400); };
     VC.rec = rec;
     try { rec.start(); } catch {}
   }
@@ -3186,7 +3230,7 @@ var qrcode = function() {
   window.addEventListener('hashchange', runHash);
 
   /* ---------- カメラ側（こども部屋の端末） ---------- */
-  const C = { stream: null, facing: 'user', viewers: new Map(), talk: new Map(), wake: null, wakeNote: '', tell: null, pending: [], asking: false, audio: null };
+  const C = { stream: null, facing: 'user', viewers: new Map(), talk: new Map(), wake: null, wakeNote: '', pending: [], asking: false, audio: null, starting: false, flipping: false };
 
   function cStatus(t) { $('cStatus').textContent = t; }
   function startCameraScreen() {
@@ -3195,12 +3239,15 @@ var qrcode = function() {
   }
 
   $('camStart').onclick = async () => {
-    try {
-      C.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: C.facing }, audio: true });
-    } catch (err) {
-      $('camStart').textContent = mediaProblem(err);
-      return;
-    }
+    if (C.starting || C.stream) return;          // 素早い2度押しで、カメラを二重に取らない
+    C.starting = true;
+    let s = null;
+    try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: C.facing }, audio: true }); }
+    catch (err) { $('camStart').textContent = mediaProblem(err); }
+    C.starting = false;
+    if (!s) return;
+    if (mode !== 'camera' || C.stream) { stopStream(s); return; }
+    C.stream = s;
     $('camPreview').srcObject = C.stream;
     try { C.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch {}   // タップ中に音を出せるようにしておく
     $('parentView').play().catch(() => {});   // タップ中に再生を許可しておく（あとで音を出せるように）
@@ -3243,9 +3290,17 @@ var qrcode = function() {
           if (!st.nonce || st.asked) return;
           st.asked = true;
           const f = connFps(conn);
-          const dev = typeof d.device === 'string' && KEY_RE.test(d.device) ? d.device : '';
+          const pub = typeof d.pub === 'string' && /^04[0-9a-f]{128}$/.test(d.pub) ? d.pub : '';
           const label = String(d.label || '').slice(0, 24);
-          if (!(await proofOk(['viewer', st.nonce, st.peerNonce, f.theirs, f.mine, dev, label], d.proof))) { conn.close(); return; }
+          if (!pub || !(await proofOk(['viewer', st.nonce, st.peerNonce, f.theirs, f.mine, pub, label], d.proof))) { conn.close(); return; }
+          // 端末の署名を確かめる（許可済みの端末かどうかは、公開の鍵から作った番号で見分ける）
+          let signed = false;
+          try {
+            const k = await crypto.subtle.importKey('raw', unhex(pub), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+            signed = /^[0-9a-f]{128}$/.test(d.sig || '') && await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, unhex(d.sig), bytesOf(['device', st.nonce, st.peerNonce, f.theirs, f.mine, label]));
+          } catch {}
+          if (!signed) { conn.close(); return; }
+          const dev = await deviceIdOf(pub);
           st.authed = true;
           if (dev && approvedList()[dev]) { addViewer(conn); return; }
           // 初めての端末：この端末で「許可する」が押されるまで、映像は送らない
@@ -3263,7 +3318,8 @@ var qrcode = function() {
         if (d.type === 'stop') stopCamera('大人の端末から、カメラが止められました');
       });
       conn.on('close', () => {
-        removeViewer(conn.peer);
+        const cur = C.viewers.get(conn.peer);
+        if (cur && cur.conn === conn) removeViewer(conn.peer);
         const showing = C.pending[0] && C.pending[0].conn === conn;
         C.pending = C.pending.filter(p => p.conn !== conn);
         if (showing) { C.asking = false; nextApproval(); }
@@ -3271,13 +3327,20 @@ var qrcode = function() {
     });
     // この端末は、外からかかってくる通話を受けない（こちらからかけるだけ）
     peer.on('call', call => { try { call.close(); } catch {} });
-    peer.on('disconnected', () => { cStatus('つなぎ直しています…'); setTimeout(() => { try { peer.reconnect(); } catch {} }, 2000); });
+    const mine = peer;
+    const rejoin = wait => setTimeout(() => { try { if (peer === mine && C.stream && !mine.destroyed && mine.disconnected) mine.reconnect(); } catch {} }, wait);
+    peer.on('disconnected', () => { if (peer === mine && C.stream) rejoin(2000); });
     peer.on('error', e => {
-      if (e.type === 'unavailable-id') cStatus('別の端末がすでにカメラになっています。少し待ってやり直します…');
-      else if (e.type === 'peer-unavailable') return;
-      else cStatus('接続エラー。やり直します…');
-      clearTimeout(retryTimer);
-      retryTimer = setTimeout(newCameraPeer, 6000);
+      if (peer !== mine || !C.stream || e.type === 'peer-unavailable') return;
+      if (mine.destroyed) {
+        // 作り直しが必要な時だけ作り直す（この時は、見ている端末との接続も切れる）
+        cStatus(e.type === 'unavailable-id' ? '別の端末がすでにカメラになっています。少し待ってやり直します…' : '接続エラー。やり直します…');
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(newCameraPeer, 6000);
+        return;
+      }
+      // 引き合わせ役のサーバーとの接続が切れただけなら、送っている映像は切らずに、裏でつなぎ直す
+      if (mine.disconnected) rejoin(3000);
     });
   }
   // カメラとマイクを止めて、開始前の画面に戻す。再開はこの端末でのタップだけ（離れたところからは始められない）
@@ -3289,7 +3352,7 @@ var qrcode = function() {
     setTimeout(() => {                           // 「止まりました」の知らせが届く時間だけ待ってから、通信を閉じる
       clearTimeout(retryTimer);
       if (peer) { try { peer.destroy(); } catch {} peer = null; }
-      C.viewers.clear(); C.talk.clear(); C.pending = []; C.asking = false;
+      C.viewers.clear(); C.talk.clear(); C.pending = []; C.asking = false; cameraIdle();
       try { if (C.wake) C.wake.release(); } catch {}
       C.wake = null;
       const v = $('parentView'); v.srcObject = null; v.style.display = 'none';
@@ -3300,7 +3363,12 @@ var qrcode = function() {
       $('startOverlay').style.display = 'flex';
     }, 500);
   }
-  function cameraIdle() { cStatus(C.viewers.size ? 'いま ' + C.viewers.size + ' 台が見ています' : '待機中（だれも見ていません）'); }
+  function cameraIdle() {
+    cStatus(C.viewers.size ? 'いま ' + C.viewers.size + ' 台が見ています' : '待機中（だれも見ていません）');
+    // 大人の映像を出している間も隠れないよう、隅にも同じ数を出す
+    $('cCount').textContent = C.viewers.size ? '👁 ' + C.viewers.size + ' 台が見ています' : '';
+    $('cCount').style.display = C.viewers.size ? 'block' : 'none';
+  }
   function approvedList() {
     try { return JSON.parse(store.get('mimamori-approved') || '{}') || {}; } catch { return {}; }
   }
@@ -3353,22 +3421,30 @@ var qrcode = function() {
     const id = conn.peer;
     endTalk(id);
     const call = peer.call(id, C.stream, { metadata: { kind: 'talk' } });
-    C.talk.set(id, call);
-    const tell = type => { try { if (conn.open) conn.send({ type }); } catch {} };
-    call.on('stream', s => {
-      if (C.talk.get(id) !== call) return;
-      const v = $('parentView'); if (v.srcObject !== s) v.srcObject = s;
-      v.style.display = video ? 'block' : 'none';
-      $('voiceBadge').style.display = (!video && audio) ? 'block' : 'none';
-      $('idle').style.display = video ? 'none' : 'flex';
-      C.tell = tell;
-      v.play().then(() => { $('tapPlay').style.display = 'none'; tell('talk-ok'); })
-        .catch(err => {
-          if (!err || err.name !== 'NotAllowedError') return;
-          $('tapPlay').style.display = 'block'; tell('talk-blocked');   // ブラウザが自動再生を止めた
-        });
-    });
-    watchIce(call, () => { if (C.talk.get(id) === call) endTalk(id); });
+    const t = { call, stream: null, video, audio, tell: type => { try { if (conn.open) conn.send({ type }); } catch {} } };
+    C.talk.set(id, t);
+    call.on('stream', s => { if (C.talk.get(id) === t) { t.stream = s; showTalk(); } });
+    watchIce(call, () => { if (C.talk.get(id) === t) endTalk(id); });
+  }
+  // いま届いている大人の映像・声のうち、いちばん新しいものを画面に出す。1つもなければ待機画面に戻す
+  function showTalk() {
+    const live = [...C.talk.values()].filter(t => t.stream);
+    const t = live[live.length - 1];
+    const v = $('parentView');
+    if (!t) {
+      v.srcObject = null; v.style.display = 'none';
+      $('voiceBadge').style.display = 'none'; $('idle').style.display = 'flex'; $('tapPlay').style.display = 'none';
+      return;
+    }
+    if (v.srcObject !== t.stream) v.srcObject = t.stream;
+    v.style.display = t.video ? 'block' : 'none';
+    $('voiceBadge').style.display = (!t.video && t.audio) ? 'block' : 'none';
+    $('idle').style.display = t.video ? 'none' : 'flex';
+    v.play().then(() => { $('tapPlay').style.display = 'none'; t.tell('talk-ok'); })
+      .catch(err => {
+        if (!err || err.name !== 'NotAllowedError') return;
+        $('tapPlay').style.display = 'block'; t.tell('talk-blocked');   // ブラウザが自動再生を止めた
+      });
   }
   function removeViewer(id) {
     const v = C.viewers.get(id);
@@ -3376,35 +3452,36 @@ var qrcode = function() {
     endTalk(id); cameraIdle();
   }
   function endTalk(id) {
-    const call = C.talk.get(id);
-    if (!call) return;
-    try { call.close(); } catch {}
+    const t = C.talk.get(id);
+    if (!t) return;
+    try { t.call.close(); } catch {}
     C.talk.delete(id);
-    if (C.talk.size === 0) {
-      const v = $('parentView'); v.srcObject = null; v.style.display = 'none';
-      $('voiceBadge').style.display = 'none'; $('idle').style.display = 'flex'; $('tapPlay').style.display = 'none';
-    }
+    showTalk();
   }
   $('tapPlay').onclick = () => {
-    $('parentView').play().then(() => { $('tapPlay').style.display = 'none'; if (C.tell) C.tell('talk-ok'); }).catch(() => {});
+    $('parentView').play().then(() => { $('tapPlay').style.display = 'none'; C.talk.forEach(t => { if (t.stream) t.tell('talk-ok'); }); }).catch(() => {});
   };
   $('btnFlip').onclick = async () => {
-    if (!C.stream) return;
-    C.facing = C.facing === 'user' ? 'environment' : 'user';
-    let fresh;
-    try { fresh = await navigator.mediaDevices.getUserMedia({ video: { facingMode: C.facing }, audio: false }); }
-    catch { return; }
-    const newTrack = fresh.getVideoTracks()[0], old = C.stream.getVideoTracks()[0];
-    C.viewers.forEach(v => {
-      const sender = v.call.peerConnection && v.call.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+    const base = C.stream;
+    if (!base || C.flipping) return;
+    C.flipping = true;
+    const facing = C.facing === 'user' ? 'environment' : 'user';
+    let fresh = null;
+    try { fresh = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false }); } catch {}
+    C.flipping = false;
+    if (!fresh) return;
+    if (C.stream !== base) { stopStream(fresh); return; }   // 切り替えている間にカメラが止められた。新しく取った分も止める
+    C.facing = facing;
+    const newTrack = fresh.getVideoTracks()[0], old = base.getVideoTracks()[0];
+    const swap = call => {
+      const sender = call.peerConnection && call.peerConnection.getSenders().find(x => x.track && x.track.kind === 'video');
       if (sender) sender.replaceTrack(newTrack);
-    });
-    C.talk.forEach(call => {
-      const sender = call.peerConnection && call.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
-      if (sender) sender.replaceTrack(newTrack);
-    });
-    C.stream.removeTrack(old); old.stop(); C.stream.addTrack(newTrack);
-    $('camPreview').srcObject = C.stream;
+    };
+    C.viewers.forEach(v => swap(v.call));
+    C.talk.forEach(t => swap(t.call));
+    if (old) { base.removeTrack(old); old.stop(); }
+    base.addTrack(newTrack);
+    $('camPreview').srcObject = base;
   };
   $('btnPreview').onclick = () => {
     const p = $('camPreview'), hide = p.style.display !== 'none';
