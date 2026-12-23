@@ -98,7 +98,10 @@
   .bar button b { display:block; font-size:20px; font-weight:400; margin-bottom:2px; }
   .bar button.on { background:var(--on); border-color:var(--on); color:#fff; }
   .bar button.listen.on { background:var(--accent); border-color:var(--accent); color:#06281c; }
-  .sub { display:flex; justify-content:space-between; align-items:center; padding:2px 10px 12px; }
+  .sub { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; padding:2px 10px 12px; }
+  #btnStopCam { font-size:14px; padding:10px 14px; border-radius:999px; }
+  #btnStopCam.arm { background:var(--on); border-color:var(--on); color:#fff; }
+  #stopNote { color:var(--warn) !important; }
   #btnVoice { font-size:14px; padding:10px 16px; border-radius:999px; }
   .closeBtn { font-size:14px; padding:10px 18px; border-radius:999px; }
   #btnVoice.on { background:var(--accent); border-color:var(--accent); color:#06281c; }
@@ -258,6 +261,7 @@
         <div><dt>部屋の音を聞く</dt><dd>こども部屋の音を出す・消す</dd></div>
         <div><dt>こちらの映像を見せる</dt><dd>こども部屋の画面に、自分の映像を出す</dd></div>
         <div><dt>声を届ける</dt><dd>こども部屋に、自分の声を流す</dd></div>
+        <div><dt>カメラを止める</dt><dd>こども部屋の端末のカメラとマイクを、離れたところから止めます。再開は、こども部屋の端末でタップが必要です</dd></div>
         <div><dt>声で操作</dt><dd>オンにすると、手を使わずに切り替えられます。「映像つなげて」「音声のみ」「通話終了」「ミュート」「音を出して」</dd></div>
       </dl>
     </section>
@@ -308,7 +312,7 @@
     <button id="btnShow"><b>🎥</b>こちらの映像を見せる</button>
     <button id="btnTalk"><b>🎙️</b>声を届ける</button>
   </div>
-  <div class="sub"><button class="closeBtn" data-back>✕ 閉じる</button><button id="btnVoice">🎤 声で操作：オフ</button></div>
+  <div class="sub"><button class="closeBtn" data-back>✕ 閉じる</button><button id="btnStopCam">■ カメラを止める</button><button id="btnVoice">🎤 声で操作：オフ</button></div>
   <div class="help" id="voiceHelp">言える言葉：「映像つなげて」＝映像と声を届ける ／「音声のみ」「通話」＝声だけ届ける ／「通話終了」＝届けるのをやめる ／「ミュート」「音を出して」＝部屋の音を消す・出す</div>
 </div>
 
@@ -326,6 +330,7 @@
       <small>心当たりのない端末なら「ことわる」を押してください</small>
     </div>
     <div id="startOverlay">
+      <p id="stopNote"></p>
       <p>この端末のカメラの映像とマイクの音が、登録した端末に送られます。<br>映る人・声が入る人に、あらかじめ知らせてください。</p>
       <button id="camStart">📷 タップしてカメラを開始</button>
     </div>
@@ -2741,7 +2746,7 @@ var qrcode = function() {
   })();
   window.mimamoriIsLan = isLan;
 
-  const VERSION = '12/23-12';   // 画面に出す版の名前。直すたびに変える
+  const VERSION = '12/23-13';   // 画面に出す版の名前。直すたびに変える
   // 通り道の候補の記録（つながらない時の手がかり）。住所は頭の部分だけ残して伏せる
   const NET = { mine: [], theirs: [], dropped: [], lna: '確認中' };
   // Chromeなどが持つ「このサイトが家の中の端末につないでよいか」の許可。状態だけ調べる
@@ -2892,7 +2897,7 @@ var qrcode = function() {
   document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => location.reload());
 
   /* ---------- 見る側（親） ---------- */
-  const V = { denied: false, authed: false, conn: null, connTimer: null, watchCall: null, talkCall: null, local: null, wantVideo: false, wantAudio: false, listening: true };
+  const V = { denied: false, stopped: false, authed: false, conn: null, connTimer: null, watchCall: null, talkCall: null, local: null, wantVideo: false, wantAudio: false, listening: true };
 
   function vStatus(text, cls) { const el = $('vStatus'); el.textContent = text; el.className = 'status ' + (cls || ''); }
 
@@ -2931,13 +2936,14 @@ var qrcode = function() {
           v.muted = true; v.play().catch(() => {});
           if (V.listening) $('unmuteTap').style.display = 'block';
         });
+        V.stopped = false;
         vStatus('● 見守り中', 'ok');
       });
       watchIce(call, () => { if (V.watchCall === call) viewerRetry('映像が切れました。つなぎ直します…'); });
     });
     peer.on('disconnected', () => { try { peer.reconnect(); } catch {} });
     peer.on('error', e => {
-      if (e.type === 'peer-unavailable') viewerRetry('こども部屋の端末が見つかりません。「カメラになる」で開始しているか確かめてください', 5000);
+      if (e.type === 'peer-unavailable') viewerRetry(V.stopped ? STOPPED_TEXT : 'こども部屋の端末が見つかりません。「カメラになる」で開始しているか確かめてください', 5000);
       else viewerRetry('接続エラー。つなぎ直します…', 5000, true);
     });
   }
@@ -2993,6 +2999,14 @@ var qrcode = function() {
       if (!V.authed) return;
       if (d.type === 'fp') { if (typeof d.fp === 'string' && d.fp.length < 200) TRUSTED.add(d.fp); return; }
       if (d.type === 'ready') { requestTalk(); return; }
+      if (d.type === 'stopped') {
+        // こども部屋のカメラが止められた（この端末か、ほかの大人の端末の操作で）
+        V.stopped = true;
+        setTalk(false, false);
+        $('remote').srcObject = null;
+        vStatus(STOPPED_TEXT, 'bad');
+        return;
+      }
       if (d.type === 'wait') { vStatus('こども部屋の端末で「許可する」を押してください（初めての端末の確認です）'); return; }
       if (d.type === 'denied') { V.denied = true; vStatus('こども部屋の端末で許可されませんでした。「閉じる」を押してやり直せます', 'bad'); return; }
       if (!V.local) return;
@@ -3005,6 +3019,20 @@ var qrcode = function() {
       viewerRetry(early ? 'こども部屋の端末に確認してもらえませんでした。両方の端末でページを再読み込みしてください' : '接続が切れました。つなぎ直します…', early ? 6000 : 2500);
     });
   }
+  const STOPPED_TEXT = 'こども部屋のカメラは止まっています。再開は、こども部屋の端末で「タップしてカメラを開始」を押します';
+  // こども部屋のカメラを離れたところから止める。押しまちがい防止に、2回押して確定する
+  let stopArm = null;
+  $('btnStopCam').onclick = () => {
+    const b = $('btnStopCam');
+    if (!V.authed || !V.conn || !V.conn.open || !V.watchCall) { b.textContent = 'つながっていません'; setTimeout(() => { b.textContent = '■ カメラを止める'; }, 2000); return; }
+    if (!stopArm) {
+      b.textContent = 'もう一度押すと止まります'; b.classList.add('arm');
+      stopArm = setTimeout(() => { stopArm = null; b.textContent = '■ カメラを止める'; b.classList.remove('arm'); }, 4000);
+      return;
+    }
+    clearTimeout(stopArm); stopArm = null; b.textContent = '■ カメラを止める'; b.classList.remove('arm');
+    V.conn.send({ type: 'stop' });
+  };
   // この端末を見分けるための番号（鍵とは別。こども部屋の端末が「許可した端末」を覚えるのに使う）
   function deviceId() {
     let id = store.get('mimamori-device');
@@ -3026,7 +3054,7 @@ var qrcode = function() {
   }
   function viewerRetry(msg, wait = 2500, fresh = false) {
     if (mode !== 'viewer' || V.denied) return;
-    vStatus(msg, 'bad');
+    vStatus(V.stopped ? STOPPED_TEXT : msg, 'bad');
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
       if (fresh || !peer || peer.destroyed) return newViewerPeer();
@@ -3176,7 +3204,7 @@ var qrcode = function() {
     $('camPreview').srcObject = C.stream;
     try { C.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch {}   // タップ中に音を出せるようにしておく
     $('parentView').play().catch(() => {});   // タップ中に再生を許可しておく（あとで音を出せるように）
-    $('startOverlay').style.display = 'none';
+    $('startOverlay').style.display = 'none'; $('stopNote').textContent = '';
     keepAwake();
     newCameraPeer();
   };
@@ -3192,6 +3220,7 @@ var qrcode = function() {
 
   function newCameraPeer() {
     clearTimeout(retryTimer);
+    if (!C.stream) return;                      // カメラを止めた後は、つなぎ直さない
     if (peer) { try { peer.destroy(); } catch {} }
     cStatus('つなぐ準備をしています…');
     peer = new Peer(camId, PEER_OPTS);
@@ -3231,6 +3260,7 @@ var qrcode = function() {
         if (!known || known.conn !== conn) return;          // 許可済みの端末からだけ受け付ける
         if (d.type === 'talk') startTalkTo(conn, !!d.video, !!d.audio);
         if (d.type === 'talk-end') endTalk(conn.peer);
+        if (d.type === 'stop') stopCamera('大人の端末から、カメラが止められました');
       });
       conn.on('close', () => {
         removeViewer(conn.peer);
@@ -3249,6 +3279,26 @@ var qrcode = function() {
       clearTimeout(retryTimer);
       retryTimer = setTimeout(newCameraPeer, 6000);
     });
+  }
+  // カメラとマイクを止めて、開始前の画面に戻す。再開はこの端末でのタップだけ（離れたところからは始められない）
+  function stopCamera(note) {
+    C.viewers.forEach(v => { try { if (v.conn.open) v.conn.send({ type: 'stopped' }); } catch {} });
+    const s = C.stream; C.stream = null;
+    stopStream(s);                               // カメラとマイクはすぐ止める
+    $('camPreview').srcObject = null;
+    setTimeout(() => {                           // 「止まりました」の知らせが届く時間だけ待ってから、通信を閉じる
+      clearTimeout(retryTimer);
+      if (peer) { try { peer.destroy(); } catch {} peer = null; }
+      C.viewers.clear(); C.talk.clear(); C.pending = []; C.asking = false;
+      try { if (C.wake) C.wake.release(); } catch {}
+      C.wake = null;
+      const v = $('parentView'); v.srcObject = null; v.style.display = 'none';
+      ['approve', 'tapPlay', 'voiceBadge'].forEach(id => { $(id).style.display = 'none'; });
+      $('idle').style.display = 'flex';
+      $('camStart').textContent = '📷 タップしてカメラを開始';
+      $('stopNote').textContent = note || '';
+      $('startOverlay').style.display = 'flex';
+    }, 500);
   }
   function cameraIdle() { cStatus(C.viewers.size ? 'いま ' + C.viewers.size + ' 台が見ています' : '待機中（だれも見ていません）'); }
   function approvedList() {
