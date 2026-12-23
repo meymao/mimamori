@@ -23,10 +23,19 @@ https://meymao.github.io/mimamori/
 ## 安全のためのしくみ
 
 - 鍵は最初の端末で自動的に作られ、登録した端末どうしだけがつながります
-- 映像と音は、家の Wi-Fi の中でだけ通ります。家の外からはつながりません
+- 鍵そのものは通信に流しません。毎回ちがう問いに鍵で答える方法で、端末どうしが確かめ合います
+- 映像と音は、家のネットワークの中の住所どうしでしか通りません。ふつうは家の外からつながりませんが、
+  VPN などで外から家のネットワークに入れる設定にしている場合は、外からもつながります
 - 初めてつなぐ端末は、こども部屋の端末で「許可する」を押すまで映像を見られません
 - こども部屋の端末には、いま何台が見ているかが表示されます
 - 録画・録音の機能はありません。映像や音は端末どうしで直接やりとりし、保存しません
+
+## 外に伝わる情報
+
+- 端末どうしを引き合わせるために、外部のサービス（PeerJS の公開サーバー）を使っています。
+  そこには端末の IP アドレスと、つないだ時刻が伝わります。映像と音は通りません
+- 「声で操作」をオンにしている間は、大人の端末のマイクの音が、ブラウザの提供元（Apple や Google など）の
+  音声認識に送られます。オフにしていれば送られません
 
 ## 使うときの約束
 
@@ -77,10 +86,19 @@ The screens and the voice commands are in Japanese only.
 ### Safety design
 
 - A key is generated on the first device, and only devices registered with that key can connect
-- Video and sound travel only inside the home Wi-Fi. Connections from outside are not possible
+- The key itself is never sent. The devices verify each other by answering a fresh challenge with the key each time
+- Video and sound travel only between addresses inside the home network. Normally this means it cannot be reached
+  from outside, but if you have set up a VPN into your home network, it can be reached through that
 - A device connecting for the first time cannot see anything until someone taps "Allow" on the kids' room device
 - The kids' room device always shows how many devices are watching
 - There is no recording. Video and sound go directly between the devices and are not stored
+
+### What leaves your home
+
+- A third-party service (the public PeerJS server) is used to introduce the devices to each other.
+  It sees the devices' IP addresses and the times they connect. Video and sound do not pass through it
+- While voice control is turned on, the microphone sound of the parent's device is sent to the browser vendor's
+  speech recognition (Apple, Google and others). Nothing is sent while it is off
 
 ### Rules for use
 

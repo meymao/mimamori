@@ -267,7 +267,7 @@
       <dl>
         <div><dt>映る人に知らせる</dt><dd>家族、来客、シッターなど、映る人・声が入る人には、この道具を使っていることを伝えてください</dd></div>
         <div><dt>こっそり使わない</dt><dd>本人の同意なく、人を撮影したり会話を聞いたりする目的では使わないでください。国や地域によっては法律で禁じられています</dd></div>
-        <div><dt>録画・録音はしません</dt><dd>この道具に、映像や音を残す機能はありません</dd></div>
+        <div><dt>録画・録音はしません</dt><dd>この道具に、映像や音を残す機能はありません。ただし「声で操作」をオンにしている間は、大人の端末のマイクの音が、ブラウザの提供元（AppleやGoogleなど）の音声認識に送られます</dd></div>
       </dl>
     </section>
 
@@ -280,8 +280,8 @@
       <details><summary>AirDropで送ったら、使いたいのと別のブラウザで開きました</summary><p>AirDropのリンクは、受け取った端末の「デフォルトのブラウザ」で開きます。開いた画面で「登録する」は押さず、「ほかのブラウザで登録したい（リンクをコピー）」を押して、使いたいブラウザのアドレス欄に貼り付けてください。</p></details>
       <details><summary>ブラウザを変えたら、登録が消えました</summary><p>鍵はブラウザごとに保存されます。同じ端末でも、SafariとChromeでは別々に登録が必要です。こども部屋の端末の「端末を追加」から、もう一度登録してください。</p></details>
       <details><summary>自分の声が自分の端末から聞こえます</summary><p>2台が同じ部屋にあると、こども部屋の端末のマイクがあなたの声を直接拾い、それが戻ってきます。別の部屋に離すか、「部屋の音を聞く」をオフにしてください。</p></details>
-      <details><summary>家の外から見られますか？</summary><p>見られません。映像と音は家のWi-Fiの中でだけ通るようにしてあり、鍵を登録した端末でも、外出先からはつながりません。</p></details>
-      <details><summary>映像や音は保存されますか？</summary><p>保存されません。端末同士で直接やりとりし、録画や録音はしていません。</p></details>
+      <details><summary>家の外から見られますか？</summary><p>ふつうの使い方では見られません。映像と音は、家のネットワークの中の住所どうしでしか通らないようにしてあります。ただし、VPNなどで外から家のネットワークに入れる設定にしている場合は、外からもつながります。</p></details>
+      <details><summary>映像や音は保存されますか？</summary><p>保存されません。映像と音は端末同士で直接やりとりし、録画や録音はしていません。端末どうしを引き合わせるために外部のサービス（PeerJS）を使っていて、そこには端末のIPアドレスと、つないだ時刻が伝わります。映像と音は通りません。「声で操作」をオンにしている間だけ、大人の端末のマイクの音がブラウザの提供元の音声認識に送られます。</p></details>
       <details><summary>QRコードやリンクを人に見られました</summary><p>QRコードとリンクは鍵そのものです。こども部屋の端末で「鍵を作り直す」を押し、すべての端末を登録し直してください。古い鍵は使えなくなります。</p></details>
       <details><summary>端末を増やしたい・買い替えました</summary><p>こども部屋の端末で「端末を追加」を開き、新しい端末で読み取ります。こども部屋の端末を替える場合は、新しい端末で鍵を作り直してください。</p></details>
       <details><summary>「新しい端末が見ようとしています」と出ます</summary><p>初めてつなぐ端末は、こども部屋の端末で一度「許可する」を押すまで映像を見られません。鍵が人に知られても、黙って見られないようにするためです。心当たりがなければ「ことわる」を押してください。一度許可した端末は、次からは聞かれません。</p></details>
@@ -2656,6 +2656,29 @@ var qrcode = function() {
   // 家の外へ出る経路を探すサーバー（STUN/TURN）は使わない
   const PEER_OPTS = Object.assign({}, window.__PEER_OPTS || {}, { config: { iceServers: [] } });
 
+  /* ---------- 相手の確認 ----------
+     鍵そのものや、鍵から作った固定の値は送らない。毎回ちがう問い（乱数）に、鍵で作った答えを返して確かめ合う。
+     答えには通信の「指紋」（暗号化に使う証明書の指紋）も混ぜるので、途中で誰かが割り込むと答えが合わなくなる。
+     映像・音声の通り道は、確認が済んだ相手が知らせてきた指紋のものだけを受け入れる。 */
+  let authKey = null;
+  const TRUSTED = new Set();            // 確認済みの相手が知らせてきた、映像・音声用の指紋
+  let announce = () => {};              // 自分の映像・音声用の指紋を、確認済みの相手に知らせる（役割ごとに差し替え）
+  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const unhex = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
+  const newNonce = () => hex(crypto.getRandomValues(new Uint8Array(16)));
+  const bytesOf = parts => new TextEncoder().encode(parts.join('|'));
+  async function proofOf(parts) { return hex(await crypto.subtle.sign('HMAC', authKey, bytesOf(parts))); }
+  async function proofOk(parts, proof) {
+    if (typeof proof !== 'string' || !/^[0-9a-f]{64}$/.test(proof)) return false;
+    return crypto.subtle.verify('HMAC', authKey, unhex(proof), bytesOf(parts));
+  }
+  function fpOf(sdp) { const m = /a=fingerprint:(\S+) (\S+)/i.exec(sdp || ''); return m ? (m[1] + ' ' + m[2]).toUpperCase() : ''; }
+  function hasMedia(sdp) { return /^m=(audio|video)/m.test(sdp || ''); }
+  function connFps(conn) {
+    const pc = conn && conn.peerConnection;
+    return { mine: fpOf(pc && pc.localDescription && pc.localDescription.sdp), theirs: fpOf(pc && pc.remoteDescription && pc.remoteDescription.sdp) };
+  }
+
   /* ---------- 家のWi-Fi内だけに限定する ----------
      映像・音声の通り道の候補のうち、家の中のアドレス（プライベートIP・.local）だけを残し、
      それ以外は自分からも教えず、相手から届いても捨てる。 */
@@ -2689,15 +2712,36 @@ var qrcode = function() {
       }
       addIceCandidate(c, ...rest) {
         if (c && c.candidate) { if (isLan(c.candidate)) NET.theirs.push(candLabel(c.candidate)); else { NET.dropped.push('相手 ' + candLabel(c.candidate)); return Promise.resolve(); } }
+        if (this._srd) return this._srd.then(() => super.addIceCandidate(c, ...rest));   // 相手の確認待ちの間に届いた分は、済んでから渡す
         return super.addIceCandidate(c, ...rest);
       }
-      setRemoteDescription(d, ...rest) { return super.setRemoteDescription(stripSdp(d), ...rest); }
+      setLocalDescription(...args) {
+        return super.setLocalDescription(...args).then(r => {
+          const sdp = this.localDescription && this.localDescription.sdp;
+          if (hasMedia(sdp)) announce(fpOf(sdp));
+          return r;
+        });
+      }
+      setRemoteDescription(d, ...rest) {
+        const run = async () => {
+          if (d && hasMedia(d.sdp)) {
+            // 映像・音声の通り道は、確認済みの相手が知らせてきた指紋のものだけ。知らせが届くまで少し待つ
+            const fp = fpOf(d.sdp);
+            for (let i = 0; i < 60 && !TRUSTED.has(fp); i++) await new Promise(r => setTimeout(r, 100));
+            if (!fp || !TRUSTED.has(fp)) throw new Error('確認できない相手からの映像・音声です');
+          }
+          return super.setRemoteDescription(stripSdp(d), ...rest);
+        };
+        this._srd = run();
+        this._srd.catch(() => {});
+        return this._srd;
+      }
     }
     window.RTCPeerConnection = LanOnly;
   })();
   window.mimamoriIsLan = isLan;
 
-  const VERSION = '12/23-11';   // 画面に出す版の名前。直すたびに変える
+  const VERSION = '12/23-12';   // 画面に出す版の名前。直すたびに変える
   // 通り道の候補の記録（つながらない時の手がかり）。住所は頭の部分だけ残して伏せる
   const NET = { mine: [], theirs: [], dropped: [], lna: '確認中' };
   // Chromeなどが持つ「このサイトが家の中の端末につないでよいか」の許可。状態だけ調べる
@@ -2722,7 +2766,7 @@ var qrcode = function() {
     return '版 ' + VERSION + '／状態 ' + (pc ? pc.iceConnectionState : '不明') + '／サイトの許可 ' + NET.lna +
       '／この端末［' + list(NET.mine) + '］／こども部屋［' + list(NET.theirs) + '］／使わない［' + list(NET.dropped) + '］';
   }
-  let camId = null, key = null;   // 家の鍵から作る、カメラの呼び出し番号と確認用の値
+  let camId = null;   // 家の鍵から作る、カメラの呼び出し番号
   let peer = null, retryTimer = null, mode = null;
 
   async function sha(text) {
@@ -2731,7 +2775,8 @@ var qrcode = function() {
   }
   async function loadSecret(pass) {
     camId = 'mimamori-' + (await sha('id:' + pass)).slice(0, 40);
-    key = await sha('key:' + pass);
+    const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('auth:' + pass));
+    authKey = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
   }
   function show(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id));
@@ -2847,12 +2892,13 @@ var qrcode = function() {
   document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => location.reload());
 
   /* ---------- 見る側（親） ---------- */
-  const V = { denied: false, conn: null, connTimer: null, watchCall: null, talkCall: null, local: null, wantVideo: false, wantAudio: false, listening: true };
+  const V = { denied: false, authed: false, conn: null, connTimer: null, watchCall: null, talkCall: null, local: null, wantVideo: false, wantAudio: false, listening: true };
 
   function vStatus(text, cls) { const el = $('vStatus'); el.textContent = text; el.className = 'status ' + (cls || ''); }
 
   function startViewer() {
     mode = 'viewer'; show('viewer');
+    announce = fp => { try { if (V.authed && V.conn && V.conn.open) V.conn.send({ type: 'fp', fp }); } catch {} };
     newViewerPeer();
     if (store.get('mimamori-voice') === '1') setVoice(true);
   }
@@ -2862,7 +2908,7 @@ var qrcode = function() {
     peer = new Peer(PEER_OPTS);
     peer.on('open', connectToCamera);
     peer.on('call', call => {
-      if (call.peer !== camId) { try { call.close(); } catch {} return; }   // こども部屋の端末以外からは受けない
+      if (call.peer !== camId || !V.authed) { try { call.close(); } catch {} return; }   // 確認済みのこども部屋の端末以外からは受けない
       if (call.metadata && call.metadata.kind === 'talk') {
         // こちらの映像・声を届ける用。こども部屋の端末からかけてもらい、こちらの映像・声をのせて応答する。
         if (!V.local) { try { call.close(); } catch {} return; }
@@ -2915,23 +2961,49 @@ var qrcode = function() {
       else V.connTimer = stuck(28000, true);     // すぐには切らず、時間がかかっているだけの場合を待つ
     }, after);
     V.connTimer = stuck(12000, false);
+    const myNonce = newNonce();
+    V.authed = false;
     conn.on('open', () => {
       clearTimeout(V.connTimer); $('vDiag').style.display = 'none';
-      conn.send({ type: 'hello', key, v: VERSION, device: deviceId(), label: deviceLabel() }); requestTalk();
+      conn.send({ type: 'hello', v: VERSION, nonce: myNonce });
       setTimeout(() => {
         if (V.conn === conn && conn.open && sameVersion === null) versionProblem();   // 返事がない＝古い版
       }, 4000);
     });
-    conn.on('data', d => {
+    conn.on('data', async d => {
       if (V.conn !== conn || !d) return;
       if (d.type === 'version') { sameVersion = d.v === VERSION; if (!sameVersion) versionProblem(); return; }
+      if (d.type === 'challenge') {
+        // こども部屋の端末が本物か（同じ鍵を持ち、途中に誰も割り込んでいないか）を確かめてから、こちらも答える
+        if (V.authed) return;
+        const f = connFps(conn);
+        const ok = f.mine && f.theirs && typeof d.nonce === 'string' && await proofOk(['cam', myNonce, d.nonce, f.theirs, f.mine], d.proof);
+        if (V.conn !== conn) return;
+        if (!ok) {
+          V.denied = true;
+          vStatus('こども部屋の端末を確認できませんでした。鍵が違うか、通信が安全ではありません。「閉じる」を押して、登録からやり直してください', 'bad');
+          try { conn.close(); } catch {}
+          return;
+        }
+        V.authed = true;
+        const device = deviceId(), label = deviceLabel().slice(0, 24);
+        conn.send({ type: 'auth', device, label, proof: await proofOf(['viewer', d.nonce, myNonce, f.mine, f.theirs, device, label]) });
+        return;
+      }
+      if (!V.authed) return;
+      if (d.type === 'fp') { if (typeof d.fp === 'string' && d.fp.length < 200) TRUSTED.add(d.fp); return; }
+      if (d.type === 'ready') { requestTalk(); return; }
       if (d.type === 'wait') { vStatus('こども部屋の端末で「許可する」を押してください（初めての端末の確認です）'); return; }
       if (d.type === 'denied') { V.denied = true; vStatus('こども部屋の端末で許可されませんでした。「閉じる」を押してやり直せます', 'bad'); return; }
       if (!V.local) return;
       if (d.type === 'talk-ok') vStatus('● こども部屋に届いています', 'ok');
       if (d.type === 'talk-blocked') vStatus('こども部屋の端末で、画面のタップが必要です', 'bad');
     });
-    conn.on('close', () => { if (V.conn === conn) viewerRetry('接続が切れました。つなぎ直します…'); });
+    conn.on('close', () => {
+      if (V.conn !== conn) return;
+      const early = !V.authed && !V.denied;
+      viewerRetry(early ? 'こども部屋の端末に確認してもらえませんでした。両方の端末でページを再読み込みしてください' : '接続が切れました。つなぎ直します…', early ? 6000 : 2500);
+    });
   }
   // この端末を見分けるための番号（鍵とは別。こども部屋の端末が「許可した端末」を覚えるのに使う）
   function deviceId() {
@@ -2990,7 +3062,7 @@ var qrcode = function() {
   }
   // こども部屋の端末に「こちらへかけてください」と頼む。かかってきたら映像・声をのせて応答する。
   function requestTalk() {
-    if (!V.local || !V.conn || !V.conn.open) return;
+    if (!V.local || !V.authed || !V.conn || !V.conn.open) return;
     V.conn.send({ type: 'talk', video: V.wantVideo, audio: V.wantAudio });
   }
   function setTalk(video, audio) {
@@ -3010,7 +3082,7 @@ var qrcode = function() {
   $('btnListen').onclick = () => setListen(!V.listening);
   $('unmuteTap').onclick = () => setListen(true);
 
-  /* ---------- 声やURLでの操作 ---------- */
+  /* ---------- 声での操作 ---------- */
   const COMMANDS = {
     video:  () => setTalk(true, true),     // 映像と声を届ける
     voice:  () => setTalk(false, true),    // 声だけ届ける
@@ -3074,19 +3146,14 @@ var qrcode = function() {
   }
   $('btnVoice').onclick = () => setVoice(!VC.on);
 
-  // URLの末尾でも操作できる（例：…/index.html#video）。Siriのショートカットから開く用。
+  // URLの末尾（#pair=…）で鍵を受け取る。映像や声の操作は、URLからはできない（リンクを開くだけで動かないように）。
   function runHash() {
     if (!usable) return;
     const h = location.hash.slice(1);
-    if (h.startsWith('pair=')) {
-      const k = extractKey(h);
-      try { history.replaceState(null, '', location.pathname); } catch {}   // 鍵をアドレス欄に残さない
-      if (k && mode === null) offerKey(k);
-      return;
-    }
-    if (!COMMANDS[h] || !camId) return;
-    if (mode === null) startViewer();
-    if (mode === 'viewer') COMMANDS[h]();
+    if (!h.startsWith('pair=')) return;
+    const k = extractKey(h);
+    try { history.replaceState(null, '', location.pathname); } catch {}   // 鍵をアドレス欄に残さない
+    if (k && mode === null) offerKey(k);
   }
   window.addEventListener('hashchange', runHash);
 
@@ -3094,7 +3161,10 @@ var qrcode = function() {
   const C = { stream: null, facing: 'user', viewers: new Map(), talk: new Map(), wake: null, wakeNote: '', tell: null, pending: [], asking: false, audio: null };
 
   function cStatus(t) { $('cStatus').textContent = t; }
-  function startCameraScreen() { mode = 'camera'; show('camera'); }
+  function startCameraScreen() {
+    mode = 'camera'; show('camera');
+    announce = fp => C.viewers.forEach(v => { try { if (v.conn.open) v.conn.send({ type: 'fp', fp }); } catch {} });
+  }
 
   $('camStart').onclick = async () => {
     try {
@@ -3127,22 +3197,38 @@ var qrcode = function() {
     peer = new Peer(camId, PEER_OPTS);
     peer.on('open', () => cameraIdle());
     peer.on('connection', conn => {
-      conn.on('data', d => {
+      const st = { nonce: null, peerNonce: null, asked: false, authed: false };   // この接続の確認の進み具合
+      conn.on('data', async d => {
         if (!d) return;
         if (d.type === 'hello') {
-          if (d.key !== key) { conn.close(); return; }
           try { conn.send({ type: 'version', v: VERSION }); } catch {}
           $('cNote').textContent = d.v === VERSION ? C.wakeNote : '大人の端末と版が違います（この端末は ' + VERSION + '）。両方の端末でページを再読み込みしてください';
-          const dev = typeof d.device === 'string' && KEY_RE.test(d.device) ? d.device : null;
+          if (st.nonce || typeof d.nonce !== 'string' || !/^[0-9a-f]{32}$/.test(d.nonce)) return;   // 1つの接続につき1回だけ
+          st.peerNonce = d.nonce; st.nonce = newNonce();
+          const f = connFps(conn);
+          if (!f.mine || !f.theirs) { conn.close(); return; }
+          conn.send({ type: 'challenge', nonce: st.nonce, proof: await proofOf(['cam', st.peerNonce, st.nonce, f.mine, f.theirs]) });
+          return;
+        }
+        if (d.type === 'auth') {
+          if (!st.nonce || st.asked) return;
+          st.asked = true;
+          const f = connFps(conn);
+          const dev = typeof d.device === 'string' && KEY_RE.test(d.device) ? d.device : '';
+          const label = String(d.label || '').slice(0, 24);
+          if (!(await proofOk(['viewer', st.nonce, st.peerNonce, f.theirs, f.mine, dev, label], d.proof))) { conn.close(); return; }
+          st.authed = true;
           if (dev && approvedList()[dev]) { addViewer(conn); return; }
           // 初めての端末：この端末で「許可する」が押されるまで、映像は送らない
-          C.pending.push({ conn, dev, label: String(d.label || '端末').slice(0, 24) });
+          C.pending.push({ conn, dev: dev || null, label: label || '端末' });
           try { conn.send({ type: 'wait' }); } catch {}
           nextApproval();
           return;
         }
+        if (!st.authed) return;                              // 鍵を確かめ合えた接続からだけ受け付ける
+        if (d.type === 'fp') { if (typeof d.fp === 'string' && d.fp.length < 200) TRUSTED.add(d.fp); return; }
         const known = C.viewers.get(conn.peer);
-        if (!known || known.conn !== conn) return;          // 鍵を確認できた端末からだけ受け付ける
+        if (!known || known.conn !== conn) return;          // 許可済みの端末からだけ受け付ける
         if (d.type === 'talk') startTalkTo(conn, !!d.video, !!d.audio);
         if (d.type === 'talk-end') endTalk(conn.peer);
       });
@@ -3208,6 +3294,7 @@ var qrcode = function() {
     removeViewer(conn.peer);
     const call = peer.call(conn.peer, C.stream);
     C.viewers.set(conn.peer, { conn, call });
+    try { conn.send({ type: 'ready' }); } catch {}
     watchIce(call, () => { const v = C.viewers.get(conn.peer); if (v && v.call === call) removeViewer(conn.peer); });
     cameraIdle();
   }
