@@ -35,6 +35,11 @@ https://meymao.github.io/mimamori/
   国や地域によっては法律で禁じられています
 - これは家族のようすを見るための道具で、安全を保証する見守り機器ではありません
 
+## このツールについて
+
+企画と設計は meymao、コードは Anthropic の AI「Claude」との対話で作りました。
+専門家によるセキュリティの検査は受けていません。
+
 ## 使っているソフトウェア
 
 `index.html` には PeerJS と qrcode-generator を埋め込んでいます。
