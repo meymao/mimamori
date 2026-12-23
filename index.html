@@ -217,12 +217,18 @@
     <h1>つかい方</h1>
 
     <section>
+      <h2>使うのに必要なこと</h2>
+      <dl>
+        <div><dt>2台とも同じWi-Fi</dt><dd>家の外や、ゲスト用のWi-Fiからはつながりません</dd></div>
+        <div><dt>ブラウザで直接ひらく</dt><dd>ほかのアプリの中で開いたページでは、カメラや通信が使えません</dd></div>
+      </dl>
+    </section>
+
+    <section>
       <h2>おすすめの環境</h2>
       <dl>
         <div><dt>ブラウザはSafari</dt><dd>iPadとMacのSafariで動作を確認しています。Chromeは追加の許可が必要で、つながらないことがあります</dd></div>
-        <div><dt>2台とも同じWi-Fi</dt><dd>家の外や、ゲスト用のWi-Fiからはつながりません</dd></div>
-        <div><dt>Safariで直接ひらく</dt><dd>ほかのアプリの中で開いたページでは、カメラや通信が使えません</dd></div>
-        <div><dt>こども部屋の端末は充電したまま</dt><dd>画面の自動ロックを「なし」にしておきます</dd></div>
+        <div><dt>こども部屋の端末は充電したまま</dt><dd>画面の自動ロックを「なし」にしておきます。画面が消えると映像が止まります</dd></div>
       </dl>
     </section>
 
@@ -2691,7 +2697,7 @@ var qrcode = function() {
   })();
   window.mimamoriIsLan = isLan;
 
-  const VERSION = '12/23-10';   // 画面に出す版の名前。直すたびに変える
+  const VERSION = '12/23-11';   // 画面に出す版の名前。直すたびに変える
   // 通り道の候補の記録（つながらない時の手がかり）。住所は頭の部分だけ残して伏せる
   const NET = { mine: [], theirs: [], dropped: [], lna: '確認中' };
   // Chromeなどが持つ「このサイトが家の中の端末につないでよいか」の許可。状態だけ調べる
