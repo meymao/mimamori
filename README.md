@@ -1,5 +1,7 @@
 # こども部屋 みまもり
 
+[English](#english) is below.
+
 家の中の離れた部屋のようすを、手持ちの端末どうしでつないで見るための道具です。
 アプリの追加は不要で、ブラウザで開くだけで使えます。
 
@@ -45,3 +47,55 @@ https://meymao.github.io/mimamori/
 `index.html` には PeerJS と qrcode-generator を埋め込んでいます。
 ライセンスは `THIRD-PARTY-LICENSES.txt` にあります。
 端末どうしを引き合わせる処理には、PeerJS の公開サーバーを使っています。
+
+---
+
+## English
+
+# Kodomo-beya Mimamori (Kids' Room Monitor)
+
+A small tool for checking on a room elsewhere in your home, using devices you already own.
+There is nothing to install. It runs in the browser.
+
+https://meymao.github.io/mimamori/
+
+The screens and the voice commands are in Japanese only.
+
+### What it does
+
+- Shows and plays the camera video and sound from a device left in the kids' room on a parent's device
+- Sends the parent's video or voice to the kids' room only when wanted, by button or by voice command
+
+### Requirements
+
+- Both devices must be on the same Wi-Fi. It does not connect from outside the home or from a guest network
+- Open the page directly in a browser. Pages opened inside another app cannot use the camera
+
+### Recommended setup
+
+- Use Safari. It has been checked with Safari on iPad and Mac. Chrome needs extra permissions and may fail to connect
+- Keep the kids' room device plugged in, with auto-lock turned off
+
+### Safety design
+
+- A key is generated on the first device, and only devices registered with that key can connect
+- Video and sound travel only inside the home Wi-Fi. Connections from outside are not possible
+- A device connecting for the first time cannot see anything until someone taps "Allow" on the kids' room device
+- The kids' room device always shows how many devices are watching
+- There is no recording. Video and sound go directly between the devices and are not stored
+
+### Rules for use
+
+- Tell the people who may be seen or heard (family, visitors, babysitters) that this tool is in use
+- Do not use it to film or listen to anyone without their consent. This is illegal in some countries and regions
+- This is a tool for checking on your family. It is not a safety device and does not guarantee anyone's safety
+
+### About this tool
+
+Planning and design are by meymao. The code was written in conversation with Claude, an AI made by Anthropic.
+It has not been reviewed by a security professional.
+
+### Software used
+
+`index.html` embeds PeerJS and qrcode-generator. Their licenses are in `THIRD-PARTY-LICENSES.txt`.
+The public PeerJS server is used to introduce the devices to each other.
