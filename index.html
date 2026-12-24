@@ -50,14 +50,14 @@
   .secondary { background:#fff; color:inherit; border:2px solid #F0E2CF; border-radius:999px; padding:14px; font-size:15px; text-align:center; }
   #home input { background:#fff; border:2px solid #F0E2CF; border-radius:16px; color:inherit; font-size:15px; }
   #home .link { color:#9A8B7D; align-self:center; }
-  .foot { display:flex; justify-content:center; gap:22px; margin-top:4px; }
+  .foot { display:flex; justify-content:center; gap:8px; margin-top:0; }
   details summary { list-style:none; } details summary::-webkit-details-marker { display:none; }
   .steps { display:flex; flex-direction:column; gap:14px; padding:20px 4px 4px; }
   #qrBox { background:#fff; border-radius:24px; padding:8px; align-self:center; width:232px; height:232px;
     box-shadow:0 2px 0 #F0E2CF, 0 10px 24px rgba(120,90,50,.08); }
   #qrBox svg { width:100%; height:100%; display:block; }
   #pairLink { display:none; font-size:12px; }
-  .link { background:none; border:none; color:var(--dim); font-size:13px; text-decoration:underline; padding:6px; }
+  .link { background:none; border:none; color:var(--dim); font-size:13px; text-decoration:underline; padding:12px 12px; min-height:44px; }
 
   /* つかい方 */
   #help { align-items:center; padding:28px 22px 40px; gap:26px; overflow-y:auto;
@@ -116,9 +116,9 @@
   #camera .stage { flex:1; position:relative; min-height:0; }
   #parentView { width:100%; height:100%; object-fit:contain; display:none; background:#000; }
   #idle { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    gap:10px; color:#3d4652; font-size:14px; }
+    gap:10px; color:#8a95a3; font-size:14px; }
   #idle .dot { width:10px; height:10px; border-radius:50%; background:#274a3d; }
-  #cNote { max-width:80%; text-align:center; font-size:13px; color:#7d6a3a; line-height:1.7; }
+  #cNote { max-width:80%; text-align:center; font-size:13px; color:#b89f5a; line-height:1.7; }
   #cVer { font-size:11px; }
   #camPreview { position:absolute; right:10px; bottom:10px; width:30%; max-width:240px; border-radius:10px;
     border:1px solid var(--line); background:#000; }
@@ -2757,7 +2757,7 @@ var qrcode = function() {
   })();
   window.mimamoriIsLan = isLan;
 
-  const VERSION = '12/23-14';   // 画面に出す版の名前。直すたびに変える
+  const VERSION = '12/23-15';   // 画面に出す版の名前。直すたびに変える
   // 通り道の候補の記録（つながらない時の手がかり）。住所は頭の部分だけ残して伏せる
   const NET = { mine: [], theirs: [], dropped: [], lna: '確認中' };
   // Chromeなどが持つ「このサイトが家の中の端末につないでよいか」の許可。状態だけ調べる
@@ -2898,9 +2898,14 @@ var qrcode = function() {
     $('revoke').textContent = '許可した端末を取り消す（' + n + '台）';
   }
   $('revoke').onclick = () => { store.del('mimamori-approved'); $('revoke').textContent = '取り消しました'; };
-  let resetArmed = false;
+  let resetArmed = null;
   $('keyReset').onclick = () => {
-    if (!resetArmed) { resetArmed = true; $('keyReset').textContent = 'もう一度押すと消えます（全端末で登録し直し）'; return; }
+    if (!resetArmed) {
+      $('keyReset').textContent = 'もう一度押すと消えます（全端末で登録し直し）';
+      resetArmed = setTimeout(() => { resetArmed = null; $('keyReset').textContent = '鍵を作り直す'; }, 4000);   // 押しまちがいに備えて、4秒で元に戻す
+      return;
+    }
+    clearTimeout(resetArmed);
     store.del('mimamori-key'); store.del('mimamori-approved'); location.reload();
   };
   document.querySelectorAll('[data-help]').forEach(b => b.onclick = () => { show('help'); $('help').scrollTop = 0; });
@@ -2948,9 +2953,11 @@ var qrcode = function() {
           if (V.listening) $('unmuteTap').style.display = 'block';
         });
         V.stopped = false;
+        startWatchdog(call);
         vStatus('● 見守り中', 'ok');
       });
-      watchIce(call, () => { if (V.watchCall === call) viewerRetry('映像が切れました。つなぎ直します…'); });
+      call.on('close', () => watchLost(call));
+      watchIce(call, () => watchLost(call));
     });
     const mine = peer;
     const rejoin = wait => setTimeout(() => { try { if (peer === mine && !mine.destroyed && mine.disconnected) mine.reconnect(); } catch {} }, wait);
@@ -2964,6 +2971,32 @@ var qrcode = function() {
       const live = V.watchCall && $('remote').srcObject && V.conn && V.conn.open;
       if (!live) viewerRetry('接続エラー。つなぎ直します…', 5000);
     });
+  }
+  // 映像が本当に届き続けているかを見張る。通話が閉じた知らせが来ないことがあるので、届いたデータの量でも確かめる
+  let wdTimer = null;
+  function startWatchdog(call) {
+    clearInterval(wdTimer);
+    let last = -1, still = 0;
+    wdTimer = setInterval(async () => {
+      if (V.watchCall !== call) { clearInterval(wdTimer); return; }
+      const pc = call.peerConnection;
+      let n = 0;
+      try { (await pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp') n += r.packetsReceived || 0; }); } catch { n = last; }
+      if (V.watchCall !== call) return;
+      const closed = !pc || pc.signalingState === 'closed' || pc.connectionState === 'failed' || pc.connectionState === 'closed';
+      still = n === last ? still + 1 : 0; last = n;
+      if (closed || still >= 3) watchLost(call);   // 約9秒、何も届いていない
+    }, 3000);
+  }
+  function watchLost(call) {
+    if (V.watchCall !== call) return;              // 新しい映像に入れ替わった後の、古い方の知らせは無視
+    clearInterval(wdTimer);
+    V.watchCall = null;
+    try { call.close(); } catch {}
+    $('remote').srcObject = null;                  // 止まった絵を出したままにしない
+    const c = V.conn; V.conn = null; V.authed = false;
+    try { if (c) c.close(); } catch {}             // 確かめ合いからやり直す
+    viewerRetry('映像が止まりました。つなぎ直します…', 1500);
   }
   function connectToCamera() {
     vStatus('こども部屋につないでいます…');
