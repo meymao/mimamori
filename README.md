@@ -115,6 +115,20 @@ iPhone や iPad では、撮影中・録音中を示す印が画面の上部に�
 企画と設計は meymao、コードは Anthropic の AI「Claude」との対話で作りました。
 専門家によるセキュリティの検査は受けていません。
 
+## ライセンス（使ってよい範囲）
+
+Required Notice: Copyright 2026 meymao (https://github.com/meymao/mimamori)
+
+このツールは [PolyForm Noncommercial License 1.0.0](LICENSE.md) で公開しています。正式な条件は英語のライセンス文で、下はその要約です。
+
+- 商用でない目的なら、自由に使えます。家庭での利用のほか、学校や行政機関、慈善団体などでの利用も含みます
+- 商用でない目的なら、改変したり、改変したものを配ったりできます
+- 配るときは、ライセンス文（またはその URL）と、上の「Required Notice:」の行を必ず一緒に渡してください
+- 商用の目的では使えません
+- 無保証です。使ったことで生じた損害について、作者は責任を負いません
+
+埋め込んでいる部品（PeerJS など）には、それぞれ元のライセンスが適用されます。
+
 ## 使っているソフトウェア
 
 `index.html` には PeerJS（webrtc-adapter などの部品を含みます）と qrcode-generator を埋め込んでいます。
@@ -242,6 +256,20 @@ To pin the contents, you can host `index.html` somewhere you control (it must be
 
 Planning and design are by meymao. The code was written in conversation with Claude, an AI made by Anthropic.
 It has not been reviewed by a security professional.
+
+### License
+
+Required Notice: Copyright 2026 meymao (https://github.com/meymao/mimamori)
+
+This tool is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). The license text is the binding version. In short:
+
+- You may use it for any noncommercial purpose. This covers home use, and use by schools, government bodies, charities and similar organizations
+- You may change it and share your changed version, for noncommercial purposes
+- When you share it, pass on the license text (or its URL) and the "Required Notice:" line above
+- Commercial use is not permitted
+- It comes with no warranty, and the author is not liable for damages arising from its use
+
+The embedded libraries (PeerJS and others) remain under their own licenses.
 
 ### Software used
 
