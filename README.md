@@ -124,10 +124,15 @@ Required Notice: Copyright 2026 meymao (https://github.com/meymao/mimamori)
 - 商用でない目的なら、自由に使えます。家庭での利用のほか、学校や行政機関、慈善団体などでの利用も含みます
 - 商用でない目的なら、改変したり、改変したものを配ったりできます
 - 配るときは、ライセンス文（またはその URL）と、上の「Required Notice:」の行を必ず一緒に渡してください
-- 商用の目的では使えません
+- 商用の目的では使えません。商用で使いたい場合は、下の連絡先から相談してください
 - 無保証です。使ったことで生じた損害について、作者は責任を負いません
 
 埋め込んでいる部品（PeerJS など）には、それぞれ元のライセンスが適用されます。
+
+## 連絡先
+
+不具合の報告、質問、商用での利用の相談は、[Issues](https://github.com/meymao/mimamori/issues) に書いてください。
+Issues はだれでも読める場所です。鍵、登録用のリンク、QR コード、家の中が映った画像は載せないでください。
 
 ## 使っているソフトウェア
 
@@ -266,10 +271,15 @@ This tool is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.m
 - You may use it for any noncommercial purpose. This covers home use, and use by schools, government bodies, charities and similar organizations
 - You may change it and share your changed version, for noncommercial purposes
 - When you share it, pass on the license text (or its URL) and the "Required Notice:" line above
-- Commercial use is not permitted
+- Commercial use is not permitted. To ask about commercial use, see Contact below
 - It comes with no warranty, and the author is not liable for damages arising from its use
 
 The embedded libraries (PeerJS and others) remain under their own licenses.
+
+### Contact
+
+For bug reports, questions, or to ask about commercial use, please open an [issue](https://github.com/meymao/mimamori/issues).
+Issues are public. Do not post your key, pairing link, QR code, or images that show the inside of your home.
 
 ### Software used
 
