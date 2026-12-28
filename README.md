@@ -63,7 +63,8 @@ https://meymao.github.io/mimamori/
 - **端末どうしの直接通信（P2P）**：映像と音は、こども部屋の端末と大人の端末のあいだを直接流れます
 - **常に暗号化**：通信は必ず暗号化されます。同じ Wi-Fi にいる人が電波を傍受しても、中身は見えません
 - **家のネットワークの中だけ**：家の外へ中継するサーバーは使いません。家のネットワークの中の住所どうしでしか、映像は通りません。
-  ただし VPN などで外から家のネットワークに入れる設定にしている場合は、外からもつながります
+  VPN がよく使う形の住所も通しません。ただし、家の Wi-Fi と同じ形の住所を使う VPN は見分けられないので、
+  VPN で外から家のネットワークに入れる設定にしている場合は、外からもつながることがあります
 - **鍵は通信に流さない**：鍵そのものは送らず、毎回ちがう問いに鍵で答える方法で、端末どうしが確かめ合います
 - **割り込みの検出**：確かめ合いに、その通信の暗号化の「指紋」を混ぜています。途中にだれかが割り込むと、つながりません
 - **端末ごとの鍵の組**：許可した端末は、端末ごとの鍵の組で見分けます。番号を知られただけでは、なりすませません
@@ -221,7 +222,8 @@ It uses WebRTC, the browser standard behind most video calls.
 - **Direct, peer-to-peer**: video and sound flow directly between the kids' room device and the parent's device
 - **Always encrypted**: the connection is always encrypted, so someone listening in on the same Wi-Fi cannot see the content
 - **Home network only**: no relay server is used. Video only travels between addresses inside the home network.
-  If you have set up a VPN into your home network, it can be reached through that
+  Address ranges commonly used by VPNs are rejected as well. A VPN that uses the same kind of addresses as home Wi-Fi cannot be told apart,
+  so if you have set up a VPN into your home network, it may be reachable through that
 - **The key is never sent**: the devices verify each other by answering a fresh challenge with the key each time
 - **Interception is detected**: the check includes the encryption fingerprint of that connection, so a party sitting in the middle cannot connect
 - **Per-device key pairs**: approved devices are told apart by their own key pair. Knowing a device's number is not enough to pose as it
