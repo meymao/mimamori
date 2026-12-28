@@ -240,6 +240,7 @@ Embedded third-party libraries keep their own licenses: see THIRD-PARTY-LICENSES
       <h2>おすすめの環境</h2>
       <dl>
         <div><dt>ブラウザはSafari</dt><dd>iPadとMacのSafariで動作を確認しています。Chromeは追加の許可が必要で、つながらないことがあります</dd></div>
+        <div><dt>VPNのアプリはオフ</dt><dd>どちらかの端末でVPNがオンだと、同じWi-Fiでもつながらないことがあります</dd></div>
         <div><dt>こども部屋の端末は充電したまま</dt><dd>画面の自動ロックを「なし」にしておきます。画面が消えると映像が止まります</dd></div>
       </dl>
     </section>
@@ -297,8 +298,9 @@ Embedded third-party libraries keep their own licenses: see THIRD-PARTY-LICENSES
 
     <section>
       <h2>よくある質問</h2>
-      <details><summary>つながりません</summary><p>2台が同じWi-Fiにつながっているか、こども部屋の端末が「カメラになる」で開始済みか、画面がロックされていないかを確かめてください。ゲスト用Wi-Fiなど、端末同士の通信を止める設定のネットワークでは使えません。Chromeを使っている場合は、次の項目も見てください。</p></details>
+      <details><summary>つながりません</summary><p>2台が同じWi-Fiにつながっているか、こども部屋の端末が「カメラになる」で開始済みか、画面がロックされていないかを確かめてください。ゲスト用Wi-Fiなど、端末同士の通信を止める設定のネットワークでは使えません。ChromeやVPNを使っている場合は、次の項目も見てください。</p></details>
       <details><summary>Chromeだとつながりません</summary><p>Chromeは、家の中の端末と直接通信するのに追加の許可が必要です。Macでは「システム設定」→「プライバシーとセキュリティ」→「ローカルネットワーク」でChromeをオンにし、Chromeを終了して開き直します。それでもつながらないことがあるので、Safariで開くのが確実です。</p></details>
+      <details><summary>VPNを使っているとつながりません</summary><p>どちらかの端末でVPNのアプリがオンになっていると、同じWi-Fiにつないでいてもつながらないことがあります。端末が家のWi-Fiの住所ではなく、VPNの住所を相手に伝えてしまうためです。2台ともVPNをオフにして、ページを再読み込みしてから、もう一度つないでください。iPhoneやiPadでは、設定アプリの「VPN」で切り替えられます。</p></details>
       <details><summary>「版が違います」と出ます</summary><p>2台で開いているページの新しさが違っています。両方の端末でページを再読み込みしてください。こども部屋の端末は「閉じる」を押してから再読み込みします。最初の画面の下に出る「版」が、2台で同じになれば直っています。</p></details>
       <details><summary>カメラとマイクを許可できません</summary><p>Safariで直接開いてください。ほかのアプリの中で開いたページでは使えません。以前「許可しない」を押した場合は、ブラウザのWebサイト設定でカメラとマイクを「許可」に変えます。</p></details>
       <details><summary>AirDropで送ったら、使いたいのと別のブラウザで開きました</summary><p>AirDropのリンクは、受け取った端末の「デフォルトのブラウザ」で開きます。開いた画面で「登録する」は押さず、「ほかのブラウザで登録したい（リンクをコピー）」を押して、使いたいブラウザのアドレス欄に貼り付けてください。</p></details>
@@ -2775,7 +2777,7 @@ var qrcode = function() {
   })();
   window.mimamoriIsLan = isLan;
 
-  const VERSION = '12/27-1';   // 画面に出す版の名前。直すたびに変える
+  const VERSION = '12/27-2';   // 画面に出す版の名前。直すたびに変える
   // 通り道の候補の記録（つながらない時の手がかり）。住所は頭の部分だけ残して伏せる
   const NET = { mine: [], theirs: [], dropped: [], lna: '確認中' };
   // Chromeなどが持つ「このサイトが家の中の端末につないでよいか」の許可。状態だけ調べる
@@ -3031,7 +3033,7 @@ var qrcode = function() {
       $('vDiag').style.display = 'block';
       vStatus(NET.lna === 'denied'
         ? 'このブラウザが、このサイトの「ローカルネットワーク」への接続をブロックしています。アドレスバー左のアイコンから「許可」に変えてください'
-        : 'つながりません。こども部屋の端末の画面がついているか、同じWi-Fiかを確かめてください', 'bad');
+        : 'つながりません。こども部屋の端末の画面がついているか、同じWi-Fiか、VPNがオフかを確かめてください', 'bad');
       if (giveUp) viewerRetry('つながりません。つなぎ直します…', 2000, true);
       else V.connTimer = stuck(28000, true);     // すぐには切らず、時間がかかっているだけの場合を待つ
     }, after);

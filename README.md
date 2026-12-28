@@ -18,7 +18,17 @@ https://meymao.github.io/mimamori/
 ## おすすめの環境
 
 - ブラウザは Safari（iPad と Mac の Safari で動作を確認しています。Chrome は追加の許可が必要で、つながらないことがあります）
+- VPN のアプリは2台ともオフにする（オンだと、同じ Wi-Fi でもつながらないことがあります）
 - こども部屋の端末は充電したまま、画面の自動ロックを「なし」にする
+
+## つながらない時
+
+ふだんから設定をさわっている人ほど当てはまりやすい原因が2つあります。
+
+- **Chrome で開いている**：Chrome は、家の中の端末と直接通信するのに追加の許可が必要です。Safari で開くのが確実です
+- **VPN のアプリがオンになっている**：端末が家の Wi-Fi の住所ではなく VPN の住所を相手に伝えてしまい、つながりません。2台ともオフにして、ページを再読み込みしてください
+
+ほかの原因と直し方は、ツールの中の「つかい方・よくある質問」にあります。
 
 ## よくある疑問
 
@@ -166,7 +176,17 @@ The screens and the voice commands are in Japanese only.
 ### Recommended setup
 
 - Use Safari. It has been checked with Safari on iPad and Mac. Chrome needs extra permissions and may fail to connect
+- Turn off VPN apps on both devices. With a VPN on, they may fail to connect even on the same Wi-Fi
 - Keep the kids' room device plugged in, with auto-lock turned off
+
+### If it does not connect
+
+Two causes are especially common for people who customize their devices.
+
+- **You opened it in Chrome**: Chrome needs extra permission to talk directly to devices in your home. Safari is the reliable choice
+- **A VPN app is on**: the device tells the other one its VPN address and not its home Wi-Fi address, so they cannot connect. Turn the VPN off on both devices and reload the page
+
+Other causes and fixes are in the tool's own help page (in Japanese).
 
 ### Common questions
 
